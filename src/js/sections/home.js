@@ -15,10 +15,13 @@
     const visibleTasks = tasks.filter(function (task) { return projectVisible(visibleProjectIds, task); });
     const rangeStart = todayYmd();
     const rangeEnd = addMonthsYmd(rangeStart, 3);
+    const visibleInbox = inbox.filter(function (item) {
+      return String(item.kind || "synthesis") === "synthesis" && String(item.status || "") !== "archived";
+    });
     return {
       projects: visibleProjects.sort(byLatest).slice(0, 4),
       notes: notes.sort(byLatest).slice(0, 4),
-      inbox: inbox.sort(byLatest).slice(0, 4),
+      inbox: visibleInbox.sort(byLatest).slice(0, 4),
       library: media.concat(articles).sort(byLatest).slice(0, 4),
       visibleTasks: visibleTasks,
       dashboardRange: { start: rangeStart, end: rangeEnd },
@@ -28,7 +31,7 @@
         tasksOpen: visibleTasks.filter(function (item) { return item.status !== "done" && item.status !== "completed"; }).length,
         notes: notes.length,
         library: media.length + articles.length,
-        inbox: inbox.length,
+        inbox: visibleInbox.length,
         chats: chats.length,
       },
     };
@@ -46,7 +49,7 @@
       shelfCard("tasks", home.summary.tasksOpen + " Open Tasks", "projects", "tasks") +
       shelfCard("notes", home.summary.notes + " Notes", "notebook", "notes") +
       shelfCard("library", home.summary.library + " Library", "library", "media") +
-      shelfCard("inbox", home.summary.inbox + " Inbox", "llm", "inbox", "llm") +
+      shelfCard("inbox", home.summary.inbox + " Synthesis", "llm", "synthesis", "llm") +
       shelfCard("chat", home.summary.chats + " Chats", "llm", "chat", "llm") +
       '</div></div><div class="webpart home-box"><div class="section-heading">Status</div>' +
       '<div class="recent-row"><span>IndexedDB</span><span class="rr-date">online</span></div>' +
@@ -56,7 +59,7 @@
       '<div class="home-row">' +
       renderHomeColumn("Projects", home.projects, "projects", "projects") +
       renderHomeColumn("Notebook", home.notes, "notebook", "notes") +
-      renderHomeColumn("LLM Inbox", home.inbox, "llm", "inbox", "llm") +
+      renderHomeColumn("Synthesis", home.inbox, "llm", "synthesis", "llm") +
       renderHomeColumn("Library", home.library, "library", "media") +
       '<div class="webpart home-box wide"><div class="section-heading">Calendar</div>' + calendar + '</div>' +
       '<div class="webpart home-box wide"><div class="section-heading">Next 3 Months</div>' + dashboardGantt + '</div>' +

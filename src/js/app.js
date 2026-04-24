@@ -64,7 +64,7 @@
         switchTab("llm"); App.state.activeView = "chat"; return renderApp();
       case "new_inbox_entry":
         if (!isPluginEnabled("llm")) return;
-        switchTab("llm"); App.state.activeView = "inbox"; return openCreateForStore("inbox_entries"), renderApp();
+        switchTab("llm"); App.state.activeView = "synthesis"; return openCreateForStore("inbox_entries"), renderApp();
       case "edit_selected":
       case "rename_session":
         if (App.state.selectedStore && App.state.selectedId) {
@@ -86,9 +86,9 @@
       case "weekly_summary":
         return synthesizeInbox("Weekly Summary", "synthesis");
       case "project_review":
-        return synthesizeInbox("Project Review", "review");
+        return synthesizeInbox("Project Review", "synthesis");
       case "reading_digest":
-        return synthesizeInbox("Reading Digest", "recommendation");
+        return synthesizeInbox("Reading Digest", "synthesis");
       case "clear_session":
         return clearSelectedChat();
       case "set_status":
@@ -178,7 +178,7 @@
     });
     await DB.put("inbox_entries", record);
     switchTab("llm");
-    App.state.activeView = "inbox";
+    App.state.activeView = "synthesis";
     App.state.selectedStore = "inbox_entries";
     App.state.selectedId = record.id;
     return renderApp();

@@ -56,53 +56,205 @@
     };
   }
 
+  function shouldUseArchivedList(tab, view) {
+    return ["projects", "notes", "results", "decisions", "media", "articles", "chat", "synthesis"].includes(view);
+  }
+
+  function getWorkspaceLayout(tab, view) {
+    if (tab === "projects" && view === "projects") return { left: "dual", right: "project" };
+    if (tab === "projects" && ["tasks", "events"].includes(view)) return { left: "single", right: "notes" };
+    if (tab === "projects" && view === "timeline") return { left: "none", right: "none", timeline: true };
+    if (tab === "notebook" && ["notes", "results", "decisions"].includes(view)) return { left: "dual", right: "none" };
+    if (tab === "library" && ["media", "articles"].includes(view)) return { left: "dual", right: "notes" };
+    if (tab === "llm" && ["chat", "synthesis"].includes(view)) return { left: "dual", right: "none" };
+    return { left: "single", right: "none" };
+  }
+
+  function renderWorkspaceSectionTabs() {
+    return '<div class="project-section-tabs">' +
+      getSubmenu(App.state.activeTab).map(function (item) {
+        return '<a class="project-section-tab' + (App.state.activeView === item.id ? " active" : "") + (item.pluginStart ? " plugin-sep" : "") + '" href="#" data-view="' + item.id + '">' + escapeHtml(item.label) + "</a>";
+      }).join("") +
+      '</div>';
+  }
+
+  function renderListWindow(title, store, items, options) {
+    const opts = options || {};
+    const body = opts.customRows || renderListRows(items, store, opts.projectMap || {}, opts.taskCounts || {});
+    return '<div class="webpart widget-window">' +
+      '<div class="webpart-header"><span>' + escapeHtml(title) + '</span></div>' +
+      (opts.showToolbar ? renderListToolbar(opts.toolbarExtra || "") : "") +
+      '<div class="list-rows">' + body + '</div>' +
+      '</div>';
+  }
+
+  function renderListToolbar(extra) {
+    return '<div class="list-toolbar"><select id="sortSelect" class="tcombo"><option value="latest">Latest</option><option value="status">Status</option><option value="name">Name</option></select><input id="searchInput" class="tsearch" value="' + escapeHtml(App.state.query) + '" placeholder="Search">' + (extra || "") + '</div>';
+  }
+
+  function renderMainWindow(title, detailHtml, selectedItem, options) {
+    const opts = options || {};
+    return '<div class="webpart detail-pane' + (opts.extraClass ? " " + opts.extraClass : "") + '">' +
+      '<div class="webpart-header"><span>' + escapeHtml(title) + '</span>' + (opts.showActions ? '<div class="wh-actions">' + renderDetailActions(selectedItem) + '</div>' : "") + '</div>' +
+      detailHtml +
+      '</div>';
+  }
+
+  function renderEmptyRail() {
+    return '<div class="workspace-rail workspace-rail-empty" aria-hidden="true"></div>';
+  }
+
+  function renderNotesWindow(notes) {
+    const rows = (notes || []).length
+      ? notes.map(function (note) {
+          return '<a class="list-row" href="#" data-tab="notebook" data-view="notes" data-select-store="notes" data-select-id="' + note.id + '">' +
+            '<span class="lr-title">' + escapeHtml(note.title) + '</span>' +
+            '<span class="lr-meta"><span class="loz ' + classForStatus(note.status) + '">' + escapeHtml(note.status || "") + '</span><span>' + escapeHtml(formatDate(note.updated_at)) + '</span></span>' +
+            '</a>';
+        }).join("")
+      : '<div class="list-empty">' + t("empty.list") + '</div>';
+    return renderListWindow("Notes", "notes", notes, { customRows: rows });
+  }
+
+  function renderRelatedTasksWindow(tasks, projectMap, selectedProjectId) {
+    const relatedTasks = (tasks || []).filter(function (task) {
+      return task.project_id === selectedProjectId;
+    }).sort(byLatest);
+    const rows = relatedTasks.length
+      ? relatedTasks.map(function (task) {
+          const projectTitle = task.project_id && projectMap[task.project_id] ? projectMap[task.project_id].title : "No project";
+          return '<a class="list-row" href="#" data-tab="projects" data-view="tasks" data-select-store="tasks" data-select-id="' + task.id + '">' +
+            '<span class="lr-title">' + escapeHtml(task.title) + '</span>' +
+            '<span class="lr-meta"><span>' + escapeHtml(projectTitle) + '</span><span class="loz ' + classForStatus(task.status) + '">' + escapeHtml(task.status || "") + '</span></span>' +
+            '</a>';
+        }).join("")
+      : '<div class="list-empty">' + t("empty.list") + '</div>';
+    return renderListWindow("Tasks", "tasks", relatedTasks, { customRows: rows });
+  }
+
+  function renderTimelineWindow(tasks, events) {
+    const start = App.state.timelineStart || todayYmd();
+    const end = App.state.timelineEnd || addMonthsYmd(start, 3);
+    const toolbarExtra = '<input id="timelineStart" class="tcombo" type="date" value="' + escapeHtml(start) + '">' +
+      '<input id="timelineEnd" class="tcombo" type="date" value="' + escapeHtml(end) + '">';
+    return '<div class="webpart detail-pane gantt-panel">' +
+      '<div class="webpart-header"><span>' + escapeHtml(getViewMeta(App.state.activeTab, App.state.activeView).label) + '</span></div>' +
+      renderListToolbar(toolbarExtra) +
+      '<div class="list-rows">' + renderGantt(buildTimelineRows(tasks, events, { start: start, end: end })) + '</div>' +
+      '</div>';
+  }
+
+  function getMainTitle(selectedItem) {
+    if (App.state.mode) return "Editor";
+    if (selectedItem && selectedItem.title) return selectedItem.title;
+    return getViewMeta(App.state.activeTab, App.state.activeView).label;
+  }
+
   async function renderWorkspace() {
+    const tab = App.state.activeTab;
+    const view = App.state.activeView;
     const store = getCurrentStore();
-    const [items, selectedItem, projects, tasks, events] = await Promise.all([
-      getItemsForView(store),
+    const layout = getWorkspaceLayout(tab, view);
+    const [selectedItem, projects, tasks, events, notes, currentItems] = await Promise.all([
       getSelectedItem(),
       DB.all("projects"),
       DB.all("tasks"),
       DB.all("events"),
+      DB.all("notes"),
+      store ? DB.all(store) : Promise.resolve([]),
     ]);
     const visibleProjects = projects.filter(function (project) { return !isArchivedProject(project); });
+    const visibleProjectIds = getVisibleProjectIds(projects);
     const projectMap = {};
     visibleProjects.forEach(function (project) { projectMap[project.id] = project; });
-    const visibleProjectIds = new Set(visibleProjects.map(function (project) { return project.id; }));
-    const visibleTasks = tasks.filter(function (task) { return projectVisible(visibleProjectIds, task); });
-    const visibleEvents = events.filter(function (event) { return projectVisible(visibleProjectIds, event); });
+    const visibleTasks = filterItemsForWorkspace(tasks, "tasks", "tasks", { visibleProjectIds: visibleProjectIds, includeArchived: false });
+    const visibleEvents = filterItemsForWorkspace(events, "events", "events", { visibleProjectIds: visibleProjectIds, includeArchived: false });
+    const visibleNotes = filterItemsForWorkspace(notes, "notes", "notes", { includeArchived: false });
     const taskCounts = {};
     visibleTasks.forEach(function (task) {
       if (task.project_id) taskCounts[task.project_id] = (taskCounts[task.project_id] || 0) + 1;
     });
+    const activeItems = filterItemsForWorkspace(currentItems, store, view, {
+      visibleProjectIds: visibleProjectIds,
+      includeArchived: false,
+    });
+    const archivedItems = shouldUseArchivedList(tab, view)
+      ? filterItemsForWorkspace(currentItems, store, view, {
+          visibleProjectIds: visibleProjectIds,
+          includeArchived: true,
+        })
+      : [];
     if (selectedItem && store === "articles") {
       selectedItem._pdf_display_url = await getArticleDisplayPdfUrl(selectedItem);
     }
-    const detailVisible = App.state.mode || selectedItem;
+
     const detailStore = App.state.mode ? App.state.selectedStore : store;
     const formRecord = App.state.mode === "create" ? newRecordForStore(detailStore) : selectedItem;
-    const listContent = App.state.activeView === "timeline"
-      ? renderGantt(buildTimelineRows(visibleTasks, visibleEvents))
-      : renderListRows(items, store, projectMap, taskCounts);
-    let detailHtml = "";
-    if (App.state.mode && formRecord) {
+    let detailHtml = '<div class="detail-empty">Select an item to continue.</div>';
+    if (layout.timeline) {
+      detailHtml = "";
+    } else if (App.state.mode && formRecord) {
       detailHtml = renderForm(formRecord, detailStore, visibleProjects);
     } else if (selectedItem) {
       detailHtml = await renderRecordDetail(selectedItem, store, projectMap, taskCounts, visibleTasks);
     }
-    const toolbarExtra = App.state.activeView === "timeline"
-      ? '<input id="timelineStart" class="tcombo" type="date" value="' + escapeHtml(App.state.timelineStart || todayYmd()) + '">' +
-        '<input id="timelineEnd" class="tcombo" type="date" value="' + escapeHtml(App.state.timelineEnd || addMonthsYmd(App.state.timelineStart || todayYmd(), 3)) + '">'
-      : "";
-    return '<div class="workspace-grid' + (App.state.activeTab === "llm" && App.state.activeView === "chat" ? " chat-grid" : "") + (App.state.cascadeView ? " cascade-grid" : "") + '">' +
-      '<div class="webpart"><div class="subnav-list">' +
-      getSubmenu(App.state.activeTab).map(function (item) {
-        return '<a class="subnav-item' + (App.state.activeView === item.id ? " active" : "") + (item.pluginStart ? " plugin-sep" : "") + '" href="#" data-view="' + item.id + '">' + escapeHtml(item.label) + "</a>";
-      }).join("") +
-      '</div></div>' +
-      '<div class="webpart' + (App.state.activeView === "timeline" ? " gantt-panel" : "") + '"><div class="webpart-header"><span>' + escapeHtml(getViewMeta(App.state.activeTab, App.state.activeView).label) + '</span></div><div class="list-toolbar"><select id="sortSelect" class="tcombo"><option value="latest">Latest</option><option value="status">Status</option><option value="name">Name</option></select><input id="searchInput" class="tsearch" value="' + escapeHtml(App.state.query) + '" placeholder="Search">' + toolbarExtra + '<button class="tbtn" type="button" data-action="toggle_cascade">' + (App.state.cascadeView ? "Split View" : "Cascade View") + '</button></div><div class="list-rows">' + listContent + "</div></div>" +
-      (detailVisible && App.state.activeView !== "timeline" ? '<div class="webpart detail-pane"><div class="webpart-header"><span>' + escapeHtml(App.state.mode ? "Editor" : (selectedItem ? selectedItem.title : "Details")) + '</span><div class="wh-actions">' + renderDetailActions(selectedItem) + "</div></div>" + detailHtml + "</div>" : "") +
-      "</div>";
+
+    const leftRailParts = [];
+    const headerLabel = getViewMeta(tab, view).label;
+    if (layout.left === "single") {
+      leftRailParts.push(renderListWindow(headerLabel, store, activeItems, {
+        showToolbar: true,
+        projectMap: projectMap,
+        taskCounts: taskCounts,
+      }));
+    } else if (layout.left === "dual") {
+      leftRailParts.push(renderListWindow(headerLabel, store, activeItems, {
+        showToolbar: true,
+        projectMap: projectMap,
+        taskCounts: taskCounts,
+      }));
+      leftRailParts.push(renderListWindow(headerLabel + " Archived", store, archivedItems, {
+        projectMap: projectMap,
+        taskCounts: taskCounts,
+      }));
+    }
+
+    let rightRailHtml = "";
+    if (layout.right === "project") {
+      if (!App.state.mode && selectedItem && store === "projects" && !isArchivedProject(selectedItem)) {
+        rightRailHtml = '<div class="workspace-rail workspace-right-rail">' +
+          renderRelatedTasksWindow(visibleTasks, projectMap, selectedItem.id) +
+          renderNotesWindow(visibleNotes) +
+          '</div>';
+      } else {
+        rightRailHtml = renderEmptyRail();
+      }
+    } else if (layout.right === "notes") {
+      if (App.state.mode) rightRailHtml = renderEmptyRail();
+      else rightRailHtml = '<div class="workspace-rail workspace-right-rail">' + renderNotesWindow(visibleNotes) + '</div>';
+    }
+
+    const shellClass = [
+      "workspace-shell",
+      layout.left !== "none" ? "has-left-rail" : "no-left-rail",
+      layout.right !== "none" ? "has-right-rail" : "no-right-rail",
+    ].join(" ");
+
+    let frameHtml = "";
+    if (layout.timeline) {
+      frameHtml = '<div class="workspace-frame timeline-frame">' + renderTimelineWindow(visibleTasks, visibleEvents) + '</div>';
+    } else {
+      frameHtml = '<div class="' + shellClass + '">' +
+        (layout.left !== "none" ? '<div class="workspace-rail workspace-left-rail">' + leftRailParts.join("") + '</div>' : "") +
+        renderMainWindow(getMainTitle(selectedItem), detailHtml, selectedItem, { showActions: !App.state.mode && !!selectedItem }) +
+        rightRailHtml +
+        '</div>';
+    }
+
+    return '<div class="project-workspace-shell">' +
+      renderWorkspaceSectionTabs() +
+      frameHtml +
+      '</div>';
   }
 
   function renderGantt(data) {

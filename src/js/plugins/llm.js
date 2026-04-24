@@ -9,12 +9,8 @@ Plugins.llm = {
     tabs: [{ id: "llm", label: "LLM Plugin" }],
     submenu: {
       llm: [
-        { id: "overview", label: "Overview" },
-        { id: "inbox", label: "Inbox", store: "inbox_entries" },
+        { id: "synthesis", label: "Synthesis", store: "inbox_entries" },
         { id: "chat", label: "Chat", store: "chat_sessions" },
-        { id: "reviews", label: "Reviews", store: "inbox_entries" },
-        { id: "recommendations", label: "Recommendations", store: "inbox_entries" },
-        { id: "archive", label: "Archive", store: "inbox_entries" },
       ],
     },
     ribbon: {

@@ -39,7 +39,8 @@
       extra.forEach(function (tab) { tabs.push(tab); });
     });
     return tabs.map(function (tab) {
-      return Object.assign({}, tab, { label: t("tab." + tab.id) || tab.label });
+      const translated = t("tab." + tab.id);
+      return Object.assign({}, tab, { label: translated === "tab." + tab.id ? tab.label : translated });
     });
   }
 
@@ -50,7 +51,8 @@
       if (contrib) contrib.forEach(function (item, index) { base.push(Object.assign({}, item, { pluginOwner: plugin.id, pluginStart: index === 0 })); });
     });
     return base.map(function (item) {
-      return Object.assign({}, item, { label: t("view." + item.id) || item.label });
+      const translated = t("view." + item.id);
+      return Object.assign({}, item, { label: translated === "view." + item.id ? item.label : translated });
     });
   }
 

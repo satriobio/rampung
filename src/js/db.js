@@ -157,6 +157,12 @@
     return !!project && ["archived", "done", "completed", "on_hold"].includes(String(project.status || ""));
   }
 
+  function isArchivedItem(store, item) {
+    if (!item) return false;
+    if (store === "projects") return isArchivedProject(item);
+    return String(item.status || "") === "archived";
+  }
+
   function getVisibleProjectIds(projects) {
     return new Set((projects || []).filter(function (project) {
       return !isArchivedProject(project);
@@ -295,53 +301,42 @@
     return escapeHtml(text || "").replace(/\n\n/g, "</p><p>").replace(/\n/g, "<br>");
   }
 
-  async function getItemsForView(store) {
-    if (!store) return [];
-    let items = await DB.all(store);
-    const projects = await DB.all("projects");
-    const visibleProjectIds = getVisibleProjectIds(projects);
-    const view = App.state.activeView;
-    if (store === "projects") {
-      items = items.filter(function (item) {
-        return view === "archive" ? isArchivedProject(item) : !isArchivedProject(item);
+  function filterItemsForWorkspace(items, store, view, options) {
+    const opts = options || {};
+    let filtered = (items || []).slice();
+    if (store === "inbox_entries" && view === "synthesis") {
+      filtered = filtered.filter(function (item) {
+        return String(item.kind || "synthesis") === "synthesis";
       });
     }
-    if (["tasks", "events"].includes(store)) {
-      items = items.filter(function (item) {
-        return projectVisible(visibleProjectIds, item);
+    if (["tasks", "events"].includes(store) && opts.visibleProjectIds) {
+      filtered = filtered.filter(function (item) {
+        return projectVisible(opts.visibleProjectIds, item);
       });
     }
-    if (store === "projects" && view === "archive") {
-      items = items.filter(function (item) { return ["archived", "done", "completed", "on_hold"].includes(item.status); });
-    }
-    if (store === "notes" && view === "recent") {
-      items = items.sort(byLatest).slice(0, 30);
-    }
-    if (store === "media" && view === "queue") {
-      items = items.filter(function (item) { return ["queued", "unread", "skimmed"].includes(item.status); });
-    }
-    if (store === "media" && view === "completed") {
-      items = items.filter(function (item) { return ["completed", "read"].includes(item.status); });
-    }
-    if (store === "inbox_entries" && view === "reviews") {
-      items = items.filter(function (item) { return item.kind === "review"; });
-    }
-    if (store === "inbox_entries" && view === "recommendations") {
-      items = items.filter(function (item) { return item.kind === "recommendation"; });
-    }
-    if (store === "inbox_entries" && view === "archive") {
-      items = items.filter(function (item) { return item.status === "archived"; });
-    }
+    filtered = filtered.filter(function (item) {
+      return opts.includeArchived ? isArchivedItem(store, item) : !isArchivedItem(store, item);
+    });
     if (App.state.query) {
       const q = App.state.query.toLowerCase();
-      items = items.filter(function (item) {
+      filtered = filtered.filter(function (item) {
         return [item.title, item.body, item.authors, item.kind, item.status, (item.tags || []).join(" ")].join(" ").toLowerCase().includes(q);
       });
     }
-    if (App.state.sort === "name") items.sort(byName);
-    else if (App.state.sort === "status") items.sort(byStatus);
-    else items.sort(byLatest);
-    return items;
+    if (App.state.sort === "name") filtered.sort(byName);
+    else if (App.state.sort === "status") filtered.sort(byStatus);
+    else filtered.sort(byLatest);
+    return filtered;
+  }
+
+  async function getItemsForView(store) {
+    if (!store) return [];
+    const items = await DB.all(store);
+    const projects = await DB.all("projects");
+    return filterItemsForWorkspace(items, store, App.state.activeView, {
+      visibleProjectIds: getVisibleProjectIds(projects),
+      includeArchived: false,
+    });
   }
 
   function byLatest(a, b) {
