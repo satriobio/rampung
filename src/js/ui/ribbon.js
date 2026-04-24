@@ -4,7 +4,7 @@
     const hasSelection = !!App.state.selectedId;
     return groups.map(function (group) {
       const groupDisabled = !!group.requiresSelection && !hasSelection;
-      return '<div class="ribbon-group' + (groupDisabled ? ' disabled' : '') + '">' +
+      return '<div class="ribbon-group' + (groupDisabled ? ' disabled' : '') + (group.pluginStart ? ' plugin-sep' : '') + '">' +
         '<div class="ribbon-tools">' +
         group.items.map(function (item, index) {
           const itemDisabled = groupDisabled || (item.plugin && !isPluginEnabled(item.plugin)) || (item.requiresSelection && !hasSelection);

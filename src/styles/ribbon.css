@@ -18,6 +18,7 @@
   flex: 0 0 auto;
 }
 .ribbon-group:first-child { border-left: 1px solid #d9d4ca; }
+.ribbon-group.plugin-sep { border-left: 2px solid #c4d3e8; margin-left: 4px; padding-left: 10px; }
 .ribbon-group.disabled { opacity: .52; }
 .ribbon-tools {
   display: flex;

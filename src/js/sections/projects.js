@@ -1,12 +1,16 @@
 "use strict";
 
-  function buildTimelineRows(tasks, events) {
+  function buildTimelineRows(tasks, events, range) {
+    const rangeStart = range && range.start ? range.start : (App.state.timelineStart || todayYmd());
+    const rangeEnd = range && range.end ? range.end : (App.state.timelineEnd || addMonthsYmd(rangeStart, 3));
     const rows = [];
     tasks.forEach(function (item) {
+      if (!isItemInRange(item, rangeStart, rangeEnd)) return;
       if (!item.start_at && !item.due_at) return;
       rows.push({ type: "task", title: item.title, item: item, start: item.start_at || item.due_at, end: item.due_at || item.start_at });
     });
     events.forEach(function (item) {
+      if (!isItemInRange(item, rangeStart, rangeEnd)) return;
       if (!item.start_at && !item.end_at) return;
       rows.push({ type: "event", title: item.title, item: item, start: item.start_at || item.end_at, end: item.end_at || item.start_at });
     });
@@ -61,8 +65,16 @@
       DB.all("tasks"),
       DB.all("events"),
     ]);
+    const visibleProjects = projects.filter(function (project) { return !isArchivedProject(project); });
     const projectMap = {};
-    projects.forEach(function (project) { projectMap[project.id] = project; });
+    visibleProjects.forEach(function (project) { projectMap[project.id] = project; });
+    const visibleProjectIds = new Set(visibleProjects.map(function (project) { return project.id; }));
+    const visibleTasks = tasks.filter(function (task) { return projectVisible(visibleProjectIds, task); });
+    const visibleEvents = events.filter(function (event) { return projectVisible(visibleProjectIds, event); });
+    const taskCounts = {};
+    visibleTasks.forEach(function (task) {
+      if (task.project_id) taskCounts[task.project_id] = (taskCounts[task.project_id] || 0) + 1;
+    });
     if (selectedItem && store === "articles") {
       selectedItem._pdf_display_url = await getArticleDisplayPdfUrl(selectedItem);
     }
@@ -70,22 +82,26 @@
     const detailStore = App.state.mode ? App.state.selectedStore : store;
     const formRecord = App.state.mode === "create" ? newRecordForStore(detailStore) : selectedItem;
     const listContent = App.state.activeView === "timeline"
-      ? renderGantt(buildTimelineRows(tasks, events))
-      : renderListRows(items, store, projectMap);
+      ? renderGantt(buildTimelineRows(visibleTasks, visibleEvents))
+      : renderListRows(items, store, projectMap, taskCounts);
     let detailHtml = "";
     if (App.state.mode && formRecord) {
-      detailHtml = renderForm(formRecord, detailStore, projects);
+      detailHtml = renderForm(formRecord, detailStore, visibleProjects);
     } else if (selectedItem) {
-      detailHtml = await renderRecordDetail(selectedItem, store, projectMap);
+      detailHtml = await renderRecordDetail(selectedItem, store, projectMap, taskCounts, visibleTasks);
     }
-    return '<div class="workspace-grid' + (App.state.activeTab === "llm" && App.state.activeView === "chat" ? " chat-grid" : "") + '">' +
+    const toolbarExtra = App.state.activeView === "timeline"
+      ? '<input id="timelineStart" class="tcombo" type="date" value="' + escapeHtml(App.state.timelineStart || todayYmd()) + '">' +
+        '<input id="timelineEnd" class="tcombo" type="date" value="' + escapeHtml(App.state.timelineEnd || addMonthsYmd(App.state.timelineStart || todayYmd(), 3)) + '">'
+      : "";
+    return '<div class="workspace-grid' + (App.state.activeTab === "llm" && App.state.activeView === "chat" ? " chat-grid" : "") + (App.state.cascadeView ? " cascade-grid" : "") + '">' +
       '<div class="webpart"><div class="subnav-list">' +
       getSubmenu(App.state.activeTab).map(function (item) {
-        return '<a class="subnav-item' + (App.state.activeView === item.id ? " active" : "") + '" href="#" data-view="' + item.id + '">' + escapeHtml(item.label) + "</a>";
+        return '<a class="subnav-item' + (App.state.activeView === item.id ? " active" : "") + (item.pluginStart ? " plugin-sep" : "") + '" href="#" data-view="' + item.id + '">' + escapeHtml(item.label) + "</a>";
       }).join("") +
       '</div></div>' +
-      '<div class="webpart' + (App.state.activeView === "timeline" ? " gantt-panel" : "") + '"><div class="list-toolbar"><select id="sortSelect" class="tcombo"><option value="latest">Latest</option><option value="status">Status</option><option value="name">Name</option></select><input id="searchInput" class="tsearch" value="' + escapeHtml(App.state.query) + '" placeholder="Search"></div><div class="list-rows">' + listContent + "</div></div>" +
-      (detailVisible && App.state.activeView !== "timeline" ? '<div class="webpart detail-pane"><div class="webpart-header"><div class="wh-actions">' + renderDetailActions(selectedItem) + "</div></div>" + detailHtml + "</div>" : "") +
+      '<div class="webpart' + (App.state.activeView === "timeline" ? " gantt-panel" : "") + '"><div class="webpart-header"><span>' + escapeHtml(getViewMeta(App.state.activeTab, App.state.activeView).label) + '</span></div><div class="list-toolbar"><select id="sortSelect" class="tcombo"><option value="latest">Latest</option><option value="status">Status</option><option value="name">Name</option></select><input id="searchInput" class="tsearch" value="' + escapeHtml(App.state.query) + '" placeholder="Search">' + toolbarExtra + '<button class="tbtn" type="button" data-action="toggle_cascade">' + (App.state.cascadeView ? "Split View" : "Cascade View") + '</button></div><div class="list-rows">' + listContent + "</div></div>" +
+      (detailVisible && App.state.activeView !== "timeline" ? '<div class="webpart detail-pane"><div class="webpart-header"><span>' + escapeHtml(App.state.mode ? "Editor" : (selectedItem ? selectedItem.title : "Details")) + '</span><div class="wh-actions">' + renderDetailActions(selectedItem) + "</div></div>" + detailHtml + "</div>" : "") +
       "</div>";
   }
 

@@ -103,9 +103,12 @@
     const handle = await window.showDirectoryPicker({ mode: "readwrite" });
     const granted = await verifyLocalHandlePermission(handle, true);
     if (!granted) throw new Error("Directory permission was not granted.");
+    return { handle: handle, label: handle.name || "Selected Folder" };
+  }
+
+  async function saveLocalStorageDir(handle, label) {
     await setAppSetting("storage_local_dir_handle", handle);
-    await setAppSetting("storage_local_dir_label", handle.name || "Selected Folder");
-    return handle;
+    await setAppSetting("storage_local_dir_label", label || (handle && handle.name) || "Selected Folder");
   }
 
   async function ensureLocalSubdir(baseHandle, name) {
@@ -138,6 +141,48 @@
 
   function slugifyFilePart(value) {
     return String(value || "item").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "item";
+  }
+
+  function todayYmd() {
+    return new Date().toISOString().slice(0, 10);
+  }
+
+  function addMonthsYmd(value, months) {
+    const date = value ? new Date(value + "T00:00:00") : new Date();
+    date.setMonth(date.getMonth() + months);
+    return date.toISOString().slice(0, 10);
+  }
+
+  function isArchivedProject(project) {
+    return !!project && ["archived", "done", "completed", "on_hold"].includes(String(project.status || ""));
+  }
+
+  function getVisibleProjectIds(projects) {
+    return new Set((projects || []).filter(function (project) {
+      return !isArchivedProject(project);
+    }).map(function (project) {
+      return project.id;
+    }));
+  }
+
+  function projectVisible(projectIds, item) {
+    return !item.project_id || projectIds.has(item.project_id);
+  }
+
+  function isWithinRange(dateValue, start, end) {
+    if (!dateValue) return false;
+    if (start && dateValue < start) return false;
+    if (end && dateValue > end) return false;
+    return true;
+  }
+
+  function isItemInRange(item, start, end) {
+    const itemStart = item.start_at || item.due_at || item.end_at || "";
+    const itemEnd = item.end_at || item.due_at || item.start_at || itemStart;
+    if (!start && !end) return !!(itemStart || itemEnd);
+    if (start && itemEnd && itemEnd < start) return false;
+    if (end && itemStart && itemStart > end) return false;
+    return !!(itemStart || itemEnd);
   }
 
   function seedRecord(store, data) {
@@ -253,7 +298,19 @@
   async function getItemsForView(store) {
     if (!store) return [];
     let items = await DB.all(store);
+    const projects = await DB.all("projects");
+    const visibleProjectIds = getVisibleProjectIds(projects);
     const view = App.state.activeView;
+    if (store === "projects") {
+      items = items.filter(function (item) {
+        return view === "archive" ? isArchivedProject(item) : !isArchivedProject(item);
+      });
+    }
+    if (["tasks", "events"].includes(store)) {
+      items = items.filter(function (item) {
+        return projectVisible(visibleProjectIds, item);
+      });
+    }
     if (store === "projects" && view === "archive") {
       items = items.filter(function (item) { return ["archived", "done", "completed", "on_hold"].includes(item.status); });
     }
@@ -309,8 +366,31 @@
   async function getProjectsMap() {
     const projects = await DB.all("projects");
     const map = {};
-    projects.forEach(function (project) { map[project.id] = project; });
+    projects.forEach(function (project) {
+      if (!isArchivedProject(project)) map[project.id] = project;
+    });
     return map;
+  }
+
+  async function getProjectTaskCounts() {
+    const [projects, tasks] = await Promise.all([DB.all("projects"), DB.all("tasks")]);
+    const visibleProjectIds = getVisibleProjectIds(projects);
+    const counts = {};
+    tasks.forEach(function (task) {
+      if (!projectVisible(visibleProjectIds, task)) return;
+      if (!task.project_id) return;
+      counts[task.project_id] = (counts[task.project_id] || 0) + 1;
+    });
+    return counts;
+  }
+
+  async function deleteWorkspaceDatabase(workspaceId) {
+    return new Promise(function (resolve, reject) {
+      const request = indexedDB.deleteDatabase(DB_NAME + "_" + workspaceId);
+      request.onsuccess = function () { resolve(); };
+      request.onerror = function () { reject(request.error || new Error("Failed to delete database.")); };
+      request.onblocked = function () { reject(new Error("Database deletion is blocked by another open tab.")); };
+    });
   }
 
   function newRecordForStore(store) {

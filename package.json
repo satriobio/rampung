@@ -1,0 +1,9 @@
+{
+  "scripts": {
+    "test": "find src/js -type f -name '*.js' -print0 | xargs -0 -n1 node --check && node --check build.mjs",
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.0"
+  }
+}

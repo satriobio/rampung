@@ -1,10 +1,11 @@
 "use strict";
 
-  function renderListRows(items, store, projectsMap) {
+  function renderListRows(items, store, projectsMap, taskCounts) {
     if (!items.length) return '<div class="list-empty">' + t("empty.list") + '</div>';
     return items.map(function (item) {
       let meta = "";
       if (item.project_id && projectsMap[item.project_id]) meta += escapeHtml(projectsMap[item.project_id].title) + " ";
+      if (store === "projects") meta += '<span>' + ((taskCounts && taskCounts[item.id]) || 0) + ' tasks</span> ';
       if (item.authors) meta += escapeHtml(item.authors) + " ";
       if (item.kind) meta += escapeHtml(item.kind) + " ";
       if (item.status) meta += '<span class="loz ' + classForStatus(item.status) + '">' + escapeHtml(item.status) + "</span>";
@@ -41,6 +42,7 @@
     if (store === "articles") {
       fields += '<div class="ff-row"><div class="ff"><label>Authors</label><input name="authors" value="' + escapeHtml(record.authors || "") + '"></div><div class="ff"><label>Year</label><input name="year" value="' + escapeHtml(record.year || "") + '"></div></div>';
       fields += '<div class="ff-row"><div class="ff"><label>Status</label><select name="status">' + selectOptions(["queued", "skimmed", "read", "archived"], record.status) + '</select></div><div class="ff"><label>URL</label><input name="url" value="' + escapeHtml(record.url || "") + '"></div></div>';
+      fields += '<div class="ff"><label>Embedded PDF URL</label><input name="manual_pdf_url" value="' + escapeHtml(record.manual_pdf_url || "") + '" placeholder="https://.../paper.pdf"></div>';
     }
     if (store === "inbox_entries") {
       fields += '<div class="ff-row"><div class="ff"><label>Kind</label><select name="kind">' + selectOptions(["synthesis", "recommendation", "review"], record.kind || "synthesis") + '</select></div><div class="ff"><label>Status</label><select name="status">' + selectOptions(["open", "archived"], record.status) + "</select></div></div>";
@@ -63,7 +65,7 @@
     }).join("");
   }
 
-  function renderRecordDetail(item, store, projectMap) {
+  function renderRecordDetail(item, store, projectMap, taskCounts, tasks) {
     if (store === "chat_sessions") return renderChatDetail(item);
     const meta = [];
     if (item.status) meta.push('<span class="loz ' + classForStatus(item.status) + '">' + escapeHtml(item.status) + "</span>");
@@ -72,8 +74,21 @@
     if (item.project_id && projectMap[item.project_id]) meta.push("<span>" + escapeHtml(projectMap[item.project_id].title) + "</span>");
     meta.push("<span>Updated " + escapeHtml(formatDate(item.updated_at)) + "</span>");
     let extra = "";
+    if (store === "projects") {
+      const linkedTasks = (tasks || []).filter(function (task) {
+        return task.project_id === item.id && projectMap[item.id];
+      }).sort(byLatest);
+      extra = '<div class="page-body" style="padding-top:0;"><div class="section-heading">Tasks</div>' +
+        (linkedTasks.length
+          ? linkedTasks.map(function (task) {
+              return '<div class="recent-row"><a href="#" data-tab="projects" data-view="tasks" data-select-store="tasks" data-select-id="' + task.id + '">' + escapeHtml(task.title) + '</a><span class="rr-date">' + escapeHtml(task.status || "") + '</span></div>';
+            }).join("")
+          : '<div class="detail-empty">No visible tasks for this project.</div>') +
+        '</div>';
+      meta.push("<span>" + (((taskCounts && taskCounts[item.id]) || 0)) + " tasks</span>");
+    }
     if (store === "articles") {
-      const pdfSrc = item._pdf_display_url || item.pdf_url || "";
+      const pdfSrc = item._pdf_display_url || item.manual_pdf_url || item.pdf_url || item.url || "";
       if (pdfSrc) {
         extra = '<div class="page-body" style="padding-top:0;"><div class="ff" style="margin-bottom:0;"><label>Open PDF</label><div style="height:420px;border:1px solid #9a9a9a;background:#f6f6f6;"><iframe src="' + escapeHtml(pdfSrc) + '" style="width:100%;height:100%;border:0;" loading="lazy"></iframe></div></div></div>';
       }

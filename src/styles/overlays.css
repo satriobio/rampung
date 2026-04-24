@@ -125,6 +125,7 @@
 }
 .workspace-row:last-child { border-bottom: none; }
 .workspace-row:hover { background: #fffbe6; }
+.workspace-row.selected { background: #fff3b8; }
 .workspace-meta { flex: 1; min-width: 0; }
 .workspace-meta strong {
   display: block;
@@ -153,6 +154,11 @@
   display: flex;
   gap: 5px;
   flex-shrink: 0;
+}
+.tbtn.danger {
+  color: #7a1d1d;
+  border-color: #b58585;
+  background: linear-gradient(to bottom, #fff8f8, #efd3d3);
 }
 .workspace-empty {
   padding: 20px 14px;

@@ -90,7 +90,7 @@
     const storageLabel = escapeHtml(getStorageConfig().backend === "local" ? "Local" : getStorageConfig().backend === "s3" ? "S3" : "Browser");
     const listContent = items.length
       ? items.map(function (item) {
-          return '<div class="workspace-row">' +
+          return '<div class="workspace-row' + (App.state.selectedId === item.id ? ' selected' : '') + '">' +
             '<div class="workspace-meta">' +
             '<strong>' + escapeHtml(item.name || "Knowledge Base") + "</strong>" +
             '<div class="workspace-meta-sub">' +
@@ -99,6 +99,7 @@
             "</div></div>" +
             '<div class="workspace-actions">' +
             '<button class="tbtn primary" data-workspace-open="' + item.id + '">Open</button>' +
+            '<button class="tbtn danger" data-workspace-delete="' + item.id + '">Delete</button>' +
             "</div></div>";
         }).join("")
       : '<div class="workspace-empty"><strong>No databases found</strong>Create a new database to get started.</div>';

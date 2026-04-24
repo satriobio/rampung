@@ -29,6 +29,11 @@
     return "";
   }
 
+  function detectPdfUrl(value) {
+    const raw = normalizeSourceUrl(value) || String(value || "").trim();
+    return /\.pdf([?#].*)?$/i.test(raw) ? raw : "";
+  }
+
   async function fetchJson(url) {
     const response = await fetch(url, {
       headers: {
@@ -77,8 +82,9 @@
   function buildImportedArticle(rawInput, crossref, openAlex) {
     const doi = extractDoiFromInput(rawInput) || (crossref && crossref.DOI) || "";
     const sourceUrl = normalizeSourceUrl(rawInput) || (crossref && crossref.URL) || "";
+    const manualPdfUrl = detectPdfUrl(rawInput);
     const oa = openAlex && openAlex.best_oa_location ? openAlex.best_oa_location : null;
-    const pdfUrl = oa && oa.pdf_url ? oa.pdf_url : "";
+    const pdfUrl = manualPdfUrl || (oa && oa.pdf_url ? oa.pdf_url : "");
     const landingUrl = oa && oa.landing_page_url ? oa.landing_page_url : "";
     const title = (openAlex && openAlex.display_name) || (crossref && crossref.title && crossref.title[0]) || rawInput;
     const authors = (openAlex && openAlex.authorships ? openAlex.authorships.map(function (entry) {
@@ -111,6 +117,7 @@
       source_url: sourceUrl,
       doi: doi,
       pdf_url: pdfUrl,
+      manual_pdf_url: manualPdfUrl,
       status: pdfUrl ? "queued" : "skimmed",
       tags: tags,
       body: bodyParts.join("\n"),
@@ -180,7 +187,7 @@
         if (localUrl) return localUrl;
       } catch (_) {}
     }
-    return article.pdf_url || "";
+    return article.manual_pdf_url || article.pdf_url || article.url || "";
   }
 
   async function runSimpleUrlImport(rawInput) {

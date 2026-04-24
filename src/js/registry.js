@@ -47,7 +47,7 @@
     const base = (Core.submenus[tabId] || []).slice();
     getEnabledPlugins().forEach(function (plugin) {
       const contrib = plugin.contributions.submenu && plugin.contributions.submenu[tabId];
-      if (contrib) contrib.forEach(function (item) { base.push(item); });
+      if (contrib) contrib.forEach(function (item, index) { base.push(Object.assign({}, item, { pluginOwner: plugin.id, pluginStart: index === 0 })); });
     });
     return base.map(function (item) {
       return Object.assign({}, item, { label: t("view." + item.id) || item.label });
@@ -58,7 +58,7 @@
     const groups = (Core.ribbons[tabId] || []).map(function (group) { return JSON.parse(JSON.stringify(group)); });
     getEnabledPlugins().forEach(function (plugin) {
       const contrib = plugin.contributions.ribbon && plugin.contributions.ribbon[tabId];
-      if (contrib) contrib.forEach(function (group) { groups.push(JSON.parse(JSON.stringify(group))); });
+      if (contrib) contrib.forEach(function (group, index) { groups.push(Object.assign(JSON.parse(JSON.stringify(group)), { pluginOwner: plugin.id, pluginStart: index === 0 })); });
     });
     return groups;
   }

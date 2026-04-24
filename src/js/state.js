@@ -18,7 +18,12 @@ const App = {
     workspaceId: null,
     workspaceName: "",
     storageLocalLabel: "",
+    pendingStorageHandle: null,
+    pendingStorageLabel: "",
     showSplash: false,
+    timelineStart: "",
+    timelineEnd: "",
+    cascadeView: false,
   },
 };
 

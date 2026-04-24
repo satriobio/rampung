@@ -133,6 +133,8 @@
   align-items: start;
 }
 .workspace-grid.chat-grid { grid-template-columns: 178px 340px minmax(0, 720px); }
+.workspace-grid.cascade-grid { grid-template-columns: 178px minmax(0, 1fr); }
+.workspace-grid.cascade-grid .detail-pane { grid-column: 2; }
 .webpart {
   background: #fff;
   border: 1px solid #a8a8a8;
@@ -164,6 +166,7 @@
   border-left: 3px solid var(--sectionbar-1);
   padding-left: 7px;
 }
+.subnav-item.plugin-sep { border-top: 2px solid #c5d4e8; }
 .list-toolbar {
   background: linear-gradient(to bottom, #f4f4f4, #d8d4cc);
   border-bottom: 1px solid #8a8a8a;
@@ -227,6 +230,11 @@
 .ff textarea { min-height: 160px; resize: vertical; font-family: "Courier New", monospace; font-size: 10px; line-height: 1.5; }
 .ff-row { display: flex; gap: 8px; }
 .ff-row .ff { flex: 1; }
+.option-separator {
+  height: 1px;
+  background: linear-gradient(to right, #d8d4cc, #b8c8dc, #d8d4cc);
+  margin: 10px 0;
+}
 .loz {
   display: inline-block;
   padding: 1px 5px;

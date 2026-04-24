@@ -3,12 +3,12 @@
 .home-box { width: 286px; flex: 0 0 286px; }
 .home-box.wide { width: 420px; flex-basis: 420px; }
 .section-heading {
-  background: linear-gradient(to bottom, var(--sectionbar-1) 0%, var(--sectionbar-2) 100%);
-  color: #fff;
+  background: linear-gradient(to bottom, var(--header-1) 0%, var(--header-2) 100%);
+  color: var(--header-text);
   font-weight: bold;
   padding: 3px 8px;
-  border-bottom: 1px solid var(--sectionbar-border);
-  text-shadow: 1px 1px 0 rgba(0, 0, 0, .3);
+  border-bottom: 1px solid var(--header-border);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .65);
 }
 .shelf { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; background: #f2f2ec; }
 .shelf-card {
@@ -48,6 +48,44 @@
 .gantt-bar.event { background: linear-gradient(to bottom, #edd8a8, #c89a36); border-color: #9b7427; }
 .gantt-bar-lbl { font-size: 9px; color: #fff; padding: 0 3px; white-space: nowrap; overflow: hidden; text-shadow: 0 1px 0 rgba(0,0,0,.35); pointer-events: none; }
 .gantt-empty { padding: 16px 12px; color: #888; text-align: center; }
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-top: 1px solid #d8d4cc;
+  border-left: 1px solid #d8d4cc;
+}
+.calendar-head, .calendar-cell {
+  min-height: 38px;
+  border-right: 1px solid #d8d4cc;
+  border-bottom: 1px solid #d8d4cc;
+  padding: 4px 6px;
+}
+.calendar-head {
+  min-height: auto;
+  background: #f0ede6;
+  font-size: 9px;
+  font-weight: bold;
+  color: #5a5650;
+  text-transform: uppercase;
+}
+.calendar-cell { position: relative; background: #fff; font-size: 10px; }
+.calendar-cell.empty { background: #f8f6f1; }
+.calendar-cell.today { background: #fff6cf; }
+.calendar-date { font-weight: bold; color: #223b5a; }
+.calendar-dot {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  min-width: 16px;
+  height: 16px;
+  border-radius: 10px;
+  background: var(--sectionbar-1);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+}
 .chat-shell { display: flex; flex-direction: column; background: #f3f0ea; }
 .llm-status { font-size: 10px; padding: 4px 10px; color: #6a5a1a; background: linear-gradient(to bottom, #fffbe0, #f5edbc); border-bottom: 1px solid #c4b048; }
 .llm-status.connected { color: #2a5a10; background: linear-gradient(to bottom, #f0fae0, #d8f0b0); border-bottom-color: #6aaa28; }

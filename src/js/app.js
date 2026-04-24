@@ -7,6 +7,9 @@
       case "compact_mode":
         App.state.compact = !App.state.compact;
         return renderApp();
+      case "toggle_cascade":
+        App.state.cascadeView = !App.state.cascadeView;
+        return renderApp();
       case "toggle_assistant":
         setPluginEnabled("pet", !isPluginEnabled("pet"));
         return renderApp();
@@ -122,6 +125,22 @@
     item.status = "archived";
     item.updated_at = nowIso();
     await DB.put(App.state.selectedStore, item);
+    if (App.state.selectedStore === "projects") {
+      const [tasks, events] = await Promise.all([DB.all("tasks"), DB.all("events")]);
+      await Promise.all(tasks.filter(function (task) {
+        return task.project_id === item.id;
+      }).map(function (task) {
+        task.status = "archived";
+        task.updated_at = nowIso();
+        return DB.put("tasks", task);
+      }).concat(events.filter(function (event) {
+        return event.project_id === item.id;
+      }).map(function (event) {
+        event.status = "archived";
+        event.updated_at = nowIso();
+        return DB.put("events", event);
+      })));
+    }
     return renderApp();
   }
 
@@ -192,6 +211,7 @@
     if (data.has("due_at")) source.due_at = String(data.get("due_at") || "");
     if (data.has("end_at")) source.end_at = String(data.get("end_at") || "");
     if (data.has("url")) source.url = String(data.get("url") || "");
+    if (data.has("manual_pdf_url")) source.manual_pdf_url = String(data.get("manual_pdf_url") || "");
     if (data.has("authors")) source.authors = String(data.get("authors") || "");
     if (data.has("year")) source.year = String(data.get("year") || "");
     if (data.has("kind")) source.kind = String(data.get("kind") || "");
@@ -579,7 +599,24 @@
       const workspaceOpen = event.target.closest("[data-workspace-open]");
       if (workspaceOpen) {
         event.preventDefault();
+        App.state.selectedId = workspaceOpen.getAttribute("data-workspace-open");
         setWorkspaceHash(workspaceOpen.getAttribute("data-workspace-open"));
+        return;
+      }
+      const workspaceDelete = event.target.closest("[data-workspace-delete]");
+      if (workspaceDelete) {
+        event.preventDefault();
+        const workspaceId = workspaceDelete.getAttribute("data-workspace-delete");
+        const items = getWorkspaceRegistry();
+        const found = items.find(function (item) { return item.id === workspaceId; });
+        if (!window.confirm('Delete database "' + (found ? found.name : workspaceId) + '"? This removes the IndexedDB workspace from this browser.')) return;
+        deleteWorkspaceDatabase(workspaceId).then(function () {
+          saveWorkspaceRegistry(items.filter(function (item) { return item.id !== workspaceId; }));
+          App.state.selectedId = null;
+          renderLauncher();
+        }).catch(function (error) {
+          alert("Database delete failed: " + error.message);
+        });
         return;
       }
       const tab = event.target.closest("[data-tab]");
@@ -624,10 +661,9 @@
       if (storageAction) {
         event.preventDefault();
         if (storageAction.getAttribute("data-storage-action") === "choose-local-dir") {
-          chooseLocalStorageDir().then(function () {
-            return getLocalStorageLabel();
-          }).then(function (label) {
-            App.state.storageLocalLabel = label;
+          chooseLocalStorageDir().then(function (result) {
+            App.state.pendingStorageHandle = result.handle;
+            App.state.pendingStorageLabel = result.label;
             renderApp();
           }).catch(function (error) {
             alert(error.message);
@@ -659,6 +695,19 @@
         renderApp();
         return;
       }
+      if (event.target.id === "timelineStart") {
+        App.state.timelineStart = event.target.value || todayYmd();
+        if (!App.state.timelineEnd || App.state.timelineEnd < App.state.timelineStart) {
+          App.state.timelineEnd = addMonthsYmd(App.state.timelineStart, 3);
+        }
+        renderApp();
+        return;
+      }
+      if (event.target.id === "timelineEnd") {
+        App.state.timelineEnd = event.target.value || addMonthsYmd(App.state.timelineStart || todayYmd(), 3);
+        renderApp();
+        return;
+      }
       if (event.target.id === "themeSelect") {
         App.state.theme = event.target.value;
         renderApp();
@@ -668,11 +717,6 @@
         App.state.lang = event.target.value;
         localStorage.setItem(STORAGE_KEYS.lang, event.target.value);
         renderApp();
-        return;
-      }
-      if (event.target.matches("[data-plugin-toggle]")) {
-        setPluginEnabled(event.target.getAttribute("data-plugin-toggle"), !!event.target.checked);
-        window.location.reload();
         return;
       }
       if (event.target.id === "snapshotInput" && event.target.files && event.target.files[0]) {
@@ -714,14 +758,30 @@
         event.preventDefault();
         const form = event.target.closest("form");
         if (form) form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+        return;
       }
+      const form = event.target.closest("form");
+      if (!form || !["recordForm", "optionsForm"].includes(form.id) || event.key !== "Enter") return;
+      if (event.target.tagName === "TEXTAREA") {
+        if (!(event.ctrlKey || event.metaKey)) return;
+      } else if (event.target.tagName === "BUTTON") {
+        return;
+      }
+      event.preventDefault();
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });
 
-    document.addEventListener("submit", function (event) {
+    document.addEventListener("submit", async function (event) {
       if (event.target.id === "optionsForm") {
         event.preventDefault();
         const data = new FormData(event.target);
         if (data.get("theme") !== null) App.state.theme = String(data.get("theme") || "classic");
+        if (App.state.pendingStorageHandle) {
+          await saveLocalStorageDir(App.state.pendingStorageHandle, App.state.pendingStorageLabel);
+          App.state.storageLocalLabel = App.state.pendingStorageLabel;
+          App.state.pendingStorageHandle = null;
+          App.state.pendingStorageLabel = "";
+        }
         setStorageConfig({
           backend: String(data.get("storage_backend") || "browser"),
           s3Endpoint: String(data.get("storage_s3_endpoint") || ""),
@@ -734,6 +794,9 @@
         if (data.get("provider_key") !== null) localStorage.setItem("kb2010.llm.key", String(data.get("provider_key") || ""));
         if (data.get("provider_model") !== null) localStorage.setItem("kb2010.llm.model", String(data.get("provider_model") || ""));
         if (data.get("provider_system") !== null) localStorage.setItem("kb2010.llm.system", String(data.get("provider_system") || ""));
+        Object.keys(Plugins).forEach(function (pluginId) {
+          setPluginEnabled(pluginId, data.get("plugin_" + pluginId) === "on");
+        });
         renderApp();
         return;
       }
