@@ -1,0 +1,20 @@
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--page-bg);
+  font: 11px Tahoma, Verdana, "MS Sans Serif", Geneva, sans-serif;
+  color: #000;
+}
+body.compact #ribbon { min-height: 82px; }
+body.compact .workspace-grid { grid-template-columns: 170px 304px minmax(0, 1fr); }
+body.compact .workspace-grid.chat-grid { grid-template-columns: 170px 304px minmax(0, 660px); }
+body.compact .home-box { width: 268px; flex-basis: 268px; }
+body.compact .home-box.wide { width: 396px; flex-basis: 396px; }
+a { color: var(--link); text-decoration: none; }
+a:hover { color: var(--link-hover); }
+button, input, select, textarea { font: inherit; }
+.hidden { display: none; }
+@media (max-width: 1180px) {
+  .workspace-grid, .workspace-grid.chat-grid { grid-template-columns: 178px minmax(0, 1fr); }
+  .detail-pane { grid-column: 1 / -1; }
+  .bake-tip { display: none; }
+}
